@@ -50,21 +50,57 @@ def create_voiceover(text: str, output_mp3: str, lang: str = "bn") -> str:
     return output_mp3
 
 
+def load_font(size: int):
+    font_candidates = [
+        "/usr/share/fonts/truetype/noto/NotoSansBengali-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf",
+        "/usr/share/fonts/opentype/noto/NotoSansBengali-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ]
+    for path in font_candidates:
+        if os.path.exists(path):
+            try:
+                return ImageFont.truetype(path, size=size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+
 def create_vertical_card(title: str, body_text: str, output_png: str) -> str:
     width, height = 1080, 1920
     img = Image.new("RGB", (width, height), color=(15, 23, 42))
     draw = ImageDraw.Draw(img)
 
-    draw.rectangle([0, 0, width, 180], fill=(37, 99, 235))
-    font = ImageFont.load_default()
+    # Top header banner & accent bar
+    draw.rectangle([0, 0, width, 220], fill=(37, 99, 235))
+    draw.rectangle([0, 220, width, 232], fill=(250, 204, 21))
 
-    def wrap_lines(text_str: str, max_chars: int = 34) -> list[str]:
+    # Content card box
+    draw.rounded_rectangle(
+        [60, 300, width - 60, height - 220],
+        radius=36,
+        fill=(30, 41, 59),
+        outline=(71, 85, 105),
+        width=3,
+    )
+
+    badge_font = load_font(38)
+    title_font = load_font(62)
+    body_font = load_font(46)
+    footer_font = load_font(34)
+
+    draw.text((80, 85), "SMART SHORTS • TIPS & FACTS", fill=(255, 255, 255), font=badge_font)
+
+    def wrap_lines(text_str: str, font_obj, max_width: int) -> list[str]:
         words = text_str.split()
         lines = []
         current = ""
         for w in words:
             test = f"{current} {w}".strip()
-            if len(test) <= max_chars:
+            bbox = draw.textbbox((0, 0), test, font=font_obj)
+            line_w = bbox[2] - bbox[0]
+            if line_w <= max_width:
                 current = test
             else:
                 if current:
@@ -74,43 +110,78 @@ def create_vertical_card(title: str, body_text: str, output_png: str) -> str:
             lines.append(current)
         return lines
 
-    header_lines = wrap_lines(title, 28)
-    body_lines = wrap_lines(body_text, 32)
+    max_text_width = width - 200
+    header_lines = wrap_lines(title, title_font, max_text_width)
+    body_lines = wrap_lines(body_text, body_font, max_text_width)
 
-    y = 320
+    y = 370
     for line in header_lines:
-        draw.text((80, y), line, fill=(250, 204, 21), font=font)
-        y += 45
+        draw.text((100, y), line, fill=(250, 204, 21), font=title_font)
+        y += 82
 
-    y += 80
+    # Divider line
+    y += 20
+    draw.line([(100, y), (width - 100, y)], fill=(100, 116, 139), width=3)
+    y += 50
+
     for line in body_lines:
-        draw.text((80, y), line, fill=(248, 250, 252), font=font)
-        y += 42
+        draw.text((100, y), line, fill=(248, 250, 252), font=body_font)
+        y += 66
+
+    draw.text((100, height - 130), "Follow for more daily smart tips!", fill=(148, 163, 184), font=footer_font)
 
     img.save(output_png)
     return output_png
 
 
+def get_audio_duration(audio_path: str) -> float:
+    probe_cmd = [
+        "ffprobe",
+        "-v",
+        "error",
+        "-show_entries",
+        "format=duration",
+        "-of",
+        "default=noprint_wrappers=1:nokey=1",
+        audio_path,
+    ]
+    try:
+        res = subprocess.run(probe_cmd, capture_output=True, text=True, check=True)
+        val = float(res.stdout.strip())
+        return max(val, 5.0)
+    except Exception:
+        return 30.0
+
+
 def render_video_with_ffmpeg(image_path: str, audio_path: str, output_mp4: str) -> str:
+    duration = get_audio_duration(audio_path)
+    fps = 30
+    total_frames = int(duration * fps) + fps
+
+    # Subtle slow zoom-in motion so it feels like a dynamic video rather than a frozen image
+    vf_filter = (
+        f"scale=1200:2134,"
+        f"zoompan=z='min(zoom+0.0008,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s=1080x1920:fps={fps},"
+        f"format=yuv420p"
+    )
+
     cmd = [
         "ffmpeg",
         "-y",
-        "-loop",
-        "1",
         "-i",
         image_path,
         "-i",
         audio_path,
+        "-vf",
+        vf_filter,
         "-c:v",
         "libx264",
-        "-tune",
-        "stillimage",
+        "-preset",
+        "veryfast",
         "-c:a",
         "aac",
         "-b:a",
         "128k",
-        "-pix_fmt",
-        "yuv420p",
         "-shortest",
         output_mp4,
     ]
