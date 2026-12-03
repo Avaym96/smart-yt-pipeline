@@ -1,0 +1,5 @@
+google-genai
+gTTS
+Pillow
+google-api-python-client
+google-auth-oauthlib
