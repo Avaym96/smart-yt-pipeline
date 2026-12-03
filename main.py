@@ -31,7 +31,7 @@ def generate_content_package(topic_hint: str = "interesting facts and smart tips
     """
 
     response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-2.5-flash-lite",
         contents=prompt,
     )
 
