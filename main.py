@@ -124,16 +124,16 @@ def upload_to_youtube_if_configured(video_path: str, package: dict):
         print("YOUTUBE_TOKEN_JSON সেট করা নেই—YouTube আপলোড স্কিপ করা হলো।")
         return None
 
-    from google.oauth2.credentials import Credentials
-    from googleapiclient.discovery import build
-    from googleapiclient.http import MediaFileUpload
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
 
-    creds_info = json.loads(token_json)
-    creds = Credentials.from_authorized_user_info(
-        creds_info,
-        scopes=["[https://www.googleapis.com/auth/youtube.upload](https://www.googleapis.com/auth/youtube.upload)"],
-    )
-    youtube = build("youtube", "v3", credentials=creds)
+creds_info = json.loads(token_json)
+creds = Credentials.from_authorized_user_info(creds_info)
+
+if creds.expired and creds.refresh_token:
+    creds.refresh(Request())
 
     body = {
         "snippet": {
