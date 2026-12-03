@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import smtplib
 import subprocess
@@ -9,8 +10,7 @@ from gtts import gTTS
 from PIL import Image, ImageDraw, ImageFont
 
 
-NOTO_BN_BOLD_URL = "https://github.com/google/fonts/raw/main/ofl/notosansbengali/NotoSansBengali%5Bwdth%2Cwght%5D.ttf"
-NOTO_BN_REG_URL = "https://github.com/google/fonts/raw/main/ofl/notosansbengali/NotoSansBengali%5Bwdth%2Cwght%5D.ttf"
+NOTO_BN_FONT_URL = "https://github.com/google/fonts/raw/main/ofl/notosansbengali/NotoSansBengali%5Bwdth%2Cwght%5D.ttf"
 LOCAL_BN_FONT = "/tmp/NotoSansBengali.ttf"
 
 
@@ -72,7 +72,7 @@ def ensure_bengali_font() -> str | None:
 
     try:
         req = urllib.request.Request(
-            NOTO_BN_BOLD_URL,
+            NOTO_BN_FONT_URL,
             headers={"User-Agent": "Mozilla/5.0"},
         )
         with urllib.request.urlopen(req, timeout=20) as resp:
@@ -107,77 +107,145 @@ def load_font(size: int, bn_font_path: str | None):
     return ImageFont.load_default()
 
 
-def create_vertical_card(title: str, body_text: str, output_png: str) -> str:
-    width, height = 1080, 1920
-    img = Image.new("RGB", (width, height), color=(15, 23, 42))
-    draw = ImageDraw.Draw(img)
+def wrap_lines(draw: ImageDraw.ImageDraw, text_str: str, font_obj, max_width: int) -> list[str]:
+    words = text_str.split()
+    lines = []
+    current = ""
+    for w in words:
+        test = f"{current} {w}".strip()
+        bbox = draw.textbbox((0, 0), test, font=font_obj)
+        line_w = bbox[2] - bbox[0]
+        if line_w <= max_width:
+            current = test
+        else:
+            if current:
+                lines.append(current)
+            current = w
+    if current:
+        lines.append(current)
+    return lines
 
-    bn_font_path = ensure_bengali_font()
 
-    # Top header banner & accent line (properly padded so nothing clips)
-    draw.rectangle([0, 0, width, 240], fill=(37, 99, 235))
-    draw.rectangle([0, 240, width, 254], fill=(250, 204, 21))
+def draw_animated_character(draw: ImageDraw.ImageDraw, cx: int, cy: int, bob_y: int, blink: bool):
+    y0 = cy + bob_y
 
-    # Main content card
+    # Soft shadow under character
+    draw.ellipse([cx - 85, cy + 125, cx + 85, cy + 155], fill=(8, 15, 30))
+
+    # Ears
+    draw.ellipse([cx - 105, y0 - 115, cx - 45, y0 - 55], fill=(59, 130, 246), outline=(147, 197, 253), width=4)
+    draw.ellipse([cx + 45, y0 - 115, cx + 105, y0 - 55], fill=(59, 130, 246), outline=(147, 197, 253), width=4)
+
+    # Body / hoodie
     draw.rounded_rectangle(
-        [60, 310, width - 60, height - 220],
-        radius=36,
-        fill=(30, 41, 59),
-        outline=(71, 85, 105),
+        [cx - 80, y0 + 35, cx + 80, y0 + 135],
+        radius=35,
+        fill=(37, 99, 235),
+        outline=(191, 219, 254),
         width=4,
     )
 
-    badge_font = load_font(42, bn_font_path)
-    title_font = load_font(64, bn_font_path)
-    body_font = load_font(48, bn_font_path)
-    footer_font = load_font(38, bn_font_path)
-
-    draw.text((80, 105), "SMART SHORTS • TIPS & FACTS", fill=(255, 255, 255), font=badge_font)
-
-    def wrap_lines(text_str: str, font_obj, max_width: int) -> list[str]:
-        words = text_str.split()
-        lines = []
-        current = ""
-        for w in words:
-            test = f"{current} {w}".strip()
-            bbox = draw.textbbox((0, 0), test, font=font_obj)
-            line_w = bbox[2] - bbox[0]
-            if line_w <= max_width:
-                current = test
-            else:
-                if current:
-                    lines.append(current)
-                current = w
-        if current:
-            lines.append(current)
-        return lines
-
-    max_text_width = width - 200
-    header_lines = wrap_lines(title, title_font, max_text_width)
-    body_lines = wrap_lines(body_text, body_font, max_text_width)
-
-    y = 370
-    for line in header_lines:
-        draw.text((100, y), line, fill=(250, 204, 21), font=title_font)
-        y += 88
-
-    y += 24
-    draw.line([(100, y), (width - 100, y)], fill=(100, 116, 139), width=4)
-    y += 56
-
-    for line in body_lines:
-        draw.text((100, y), line, fill=(248, 250, 252), font=body_font)
-        y += 72
-
-    draw.text(
-        (100, height - 135),
-        "প্রতিদিন নতুন টিপস ও তথ্য পেতে সাবস্ক্রাইব করো!",
-        fill=(148, 163, 184),
-        font=footer_font,
+    # Head
+    draw.rounded_rectangle(
+        [cx - 95, y0 - 95, cx + 95, y0 + 55],
+        radius=48,
+        fill=(248, 250, 252),
+        outline=(59, 130, 246),
+        width=5,
     )
 
-    img.save(output_png)
-    return output_png
+    # Rosy cheeks
+    draw.ellipse([cx - 72, y0 - 5, cx - 42, y0 + 18], fill=(251, 146, 160))
+    draw.ellipse([cx + 42, y0 - 5, cx + 72, y0 + 18], fill=(251, 146, 160))
+
+    # Eyes (blinking or open)
+    if blink:
+        draw.line([(cx - 58, y0 - 22), (cx - 24, y0 - 22)], fill=(15, 23, 42), width=6)
+        draw.line([(cx + 24, y0 - 22), (cx + 58, y0 - 22)], fill=(15, 23, 42), width=6)
+    else:
+        draw.ellipse([cx - 56, y0 - 40, cx - 22, y0 - 4], fill=(15, 23, 42))
+        draw.ellipse([cx + 22, y0 - 40, cx + 56, y0 - 4], fill=(15, 23, 42))
+        # Eye shine
+        draw.ellipse([cx - 48, y0 - 36, cx - 36, y0 - 24], fill=(255, 255, 255))
+        draw.ellipse([cx + 30, y0 - 36, cx + 42, y0 - 24], fill=(255, 255, 255))
+
+    # Friendly smile
+    draw.arc([cx - 28, y0 + 4, cx + 28, y0 + 34], start=10, end=170, fill=(15, 23, 42), width=5)
+
+
+def create_animation_frames(title: str, body_text: str, frames_dir: str, num_frames: int = 48) -> list[str]:
+    os.makedirs(frames_dir, exist_ok=True)
+    width, height = 1080, 1920
+    bn_font_path = ensure_bengali_font()
+
+    badge_font = load_font(38, bn_font_path)
+    title_font = load_font(58, bn_font_path)
+    body_font = load_font(44, bn_font_path)
+    footer_font = load_font(36, bn_font_path)
+
+    # Pre-wrap text once
+    dummy_img = Image.new("RGB", (width, height))
+    dummy_draw = ImageDraw.Draw(dummy_img)
+    max_text_width = width - 220
+    header_lines = wrap_lines(dummy_draw, title, title_font, max_text_width)
+    body_lines = wrap_lines(dummy_draw, body_text, body_font, max_text_width)
+
+    frame_paths = []
+    for i in range(num_frames):
+        phase = (2 * math.pi * i) / num_frames
+        bob_y = int(14 * math.sin(phase))
+        pulse_w = int(260 + 80 * math.sin(phase))
+        blink = (i % 16) in (14, 15)
+
+        img = Image.new("RGB", (width, height), color=(15, 23, 42))
+        draw = ImageDraw.Draw(img)
+
+        # Top header bar + animated accent bar
+        draw.rectangle([0, 0, width, 210], fill=(37, 99, 235))
+        draw.rectangle([0, 210, width, 224], fill=(250, 204, 21))
+        draw.text((70, 82), "SMART SHORTS • LIVE TIPS", fill=(255, 255, 255), font=badge_font)
+
+        # Main content card
+        draw.rounded_rectangle(
+            [55, 275, width - 55, 1435],
+            radius=36,
+            fill=(30, 41, 59),
+            outline=(71, 85, 105),
+            width=4,
+        )
+
+        # Animated progress/accent strip inside card top
+        draw.rounded_rectangle([95, 310, 95 + pulse_w, 324], radius=7, fill=(56, 189, 248))
+
+        y = 355
+        for line in header_lines[:4]:
+            draw.text((95, y), line, fill=(250, 204, 21), font=title_font)
+            y += 78
+
+        y += 18
+        draw.line([(95, y), (width - 95, y)], fill=(100, 116, 139), width=4)
+        y += 45
+
+        for line in body_lines[:8]:
+            draw.text((95, y), line, fill=(248, 250, 252), font=body_font)
+            y += 66
+
+        # Animated character at bottom-center above footer
+        draw_animated_character(draw, cx=width // 2, cy=1610, bob_y=bob_y, blink=blink)
+
+        # Footer text
+        draw.text(
+            (75, height - 105),
+            "প্রতিদিন নতুন টিপস ও তথ্য পেতে সাবস্ক্রাইব করো!",
+            fill=(148, 163, 184),
+            font=footer_font,
+        )
+
+        f_path = os.path.join(frames_dir, f"frame_{i:03d}.png")
+        img.save(f_path)
+        frame_paths.append(f_path)
+
+    return frame_paths
 
 
 def get_audio_duration(audio_path: str) -> float:
@@ -199,30 +267,58 @@ def get_audio_duration(audio_path: str) -> float:
         return 30.0
 
 
-def render_video_with_ffmpeg(image_path: str, audio_path: str, output_mp4: str) -> str:
+def render_video_with_ffmpeg(frames_dir: str, audio_path: str, output_mp4: str) -> str:
     duration = get_audio_duration(audio_path)
-    fps = 30
-    total_frames = int(duration * fps) + fps
+    bg_music_path = "/tmp/ambient_bg.wav"
 
-    vf_filter = (
-        f"scale=1200:2134,"
-        f"zoompan=z='min(zoom+0.0008,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s=1080x1920:fps={fps},"
-        f"format=yuv420p"
-    )
+    # Generate a soft, gentle harmonic background bed (low volume so voiceover stays crystal clear)
+    bg_cmd = [
+        "ffmpeg",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"sine=frequency=196:duration={duration + 2}",
+        "-f",
+        "lavfi",
+        "-i",
+        f"sine=frequency=293.66:duration={duration + 2}",
+        "-filter_complex",
+        "[0:a]volume=0.025[a0];[1:a]volume=0.015[a1];[a0][a1]amix=inputs=2:duration=shortest[bgm]",
+        "-map",
+        "[bgm]",
+        bg_music_path,
+    ]
+    subprocess.run(bg_cmd, check=True)
 
+    frame_pattern = os.path.join(frames_dir, "frame_%03d.png")
+
+    # Loop animated frames smoothly for the full voiceover duration + mix voice + soft bg sound
     cmd = [
         "ffmpeg",
         "-y",
+        "-framerate",
+        "16",
+        "-stream_loop",
+        "-1",
         "-i",
-        image_path,
+        frame_pattern,
         "-i",
         audio_path,
-        "-vf",
-        vf_filter,
+        "-i",
+        bg_music_path,
+        "-filter_complex",
+        "[1:a]volume=1.35[voice];[voice][2:a]amix=inputs=2:duration=first:dropout_transition=2[outa]",
+        "-map",
+        "0:v",
+        "-map",
+        "[outa]",
         "-c:v",
         "libx264",
         "-preset",
         "veryfast",
+        "-pix_fmt",
+        "yuv420p",
         "-c:a",
         "aac",
         "-b:a",
@@ -323,14 +419,16 @@ def main():
         lang="bn",
     )
 
-    image_path = create_vertical_card(
+    frames_dir = "/tmp/anim_frames"
+    create_animation_frames(
         title=package.get("hook", "Smart Shorts"),
         body_text=package.get("slide_text", package.get("narration", "")),
-        output_png="output/slide.png",
+        frames_dir=frames_dir,
+        num_frames=48,
     )
 
     video_path = render_video_with_ffmpeg(
-        image_path=image_path,
+        frames_dir=frames_dir,
         audio_path=audio_path,
         output_mp4="output/short_video.mp4",
     )
