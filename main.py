@@ -14,7 +14,9 @@ NOTO_BN_FONT_URL = "https://github.com/google/fonts/raw/main/ofl/notosansbengali
 LOCAL_BN_FONT = "/tmp/NotoSansBengali.ttf"
 
 
-def generate_content_package(topic_hint: str = "interesting facts and smart tips") -> dict:
+def generate_content_package(
+    topic_hint: str = "viral short bengali story with an unexpected twist or smart moral"
+) -> dict:
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise ValueError("GEMINI_API_KEY পাওয়া যায়নি। GitHub Secrets-এ সেট করো।")
@@ -22,23 +24,24 @@ def generate_content_package(topic_hint: str = "interesting facts and smart tips
     client = genai.Client(api_key=api_key)
 
     prompt = f"""
-    তুমি একজন YouTube Shorts কন্টেন্ট নির্মাতা।
+    তুমি একজন জনপ্রিয় বাংলা YouTube Shorts গল্পকার।
     বিষয়: {topic_hint}
 
-    একটি আকর্ষণীয় শর্টস ভিডিওর জন্য নিচের JSON ফরম্যাটে উত্তর দাও (শুধুমাত্র বৈধ JSON দেবে):
+    একটি ভাইরাল হওয়ার মতো ছোট্ট, সহজ ও চমকপ্রদ বাংলা গল্প বানাও যা ৩৫-৪৫ সেকেন্ডে বলা যায়।
+    শুধুমাত্র বৈধ JSON ফরম্যাটে উত্তর দাও:
     {{
-      "hook": "প্রথম ২ সেকেন্ডের জোরালো হুক লাইন",
-      "narration": "৩০-৪০ সেকেন্ডের সহজ ও স্পষ্ট ভয়েসওভার স্ক্রিপ্ট",
-      "slide_text": "ভিডিওর স্ক্রিনে দেখানোর মতো সংক্ষিপ্ত মূল পয়েন্ট (সর্বোচ্চ ১৮০ অক্ষর)",
+      "hook": "প্রথম ২ সেকেন্ডে দর্শককে আটকে রাখার মতো চমকপ্রদ হুক লাইন",
+      "narration": "পুরো গল্পটির সহজ, সাবলীল ও আবেগপূর্ণ ভয়েসওভার স্ক্রিপ্ট (৩৫-৪৫ সেকেন্ড)",
+      "slide_text": "গল্পের মূল সারমর্ম বা শেষের চমক (সর্বোচ্চ ১৬০ অক্ষর)",
       "scenes": [
-        {{"label": "ধাপ ১", "text": "প্রথম মূল পয়েন্ট বা হুক"}},
-        {{"label": "ধাপ ২", "text": "দ্বিতীয় মূল পয়েন্ট"}},
-        {{"label": "ধাপ ৩", "text": "তৃতীয় মূল পয়েন্ট"}},
-        {{"label": "উপসংহার", "text": "শেষের চমক বা করণীয়"}}
+        {{"label": "শুরু", "text": "গল্পের পটভূমি ও চরিত্রের শুরু"}},
+        {{"label": "ঘটনার মোড়", "text": "গল্পে কী সমস্যা বা নতুন ঘটনা ঘটল"}},
+        {{"label": "আসল চমক", "text": "শেষের টুইস্ট বা অপ্রত্যাশিত সত্য"}},
+        {{"label": "গল্পের শিক্ষা", "text": "মনে রাখার মতো ছোট্ট একটি লাইন"}}
       ],
-      "title": "আকর্ষণীয় YouTube Title (৭০ অক্ষরের মধ্যে)",
-      "description": "সংক্ষিপ্ত ডেসক্রিপশন ও ৩-৫টি হ্যাশট্যাগ",
-      "tags": ["shorts", "facts", "automation", "tips"]
+      "title": "ভাইরাল হওয়ার মতো আকর্ষণীয় বাংলা গল্পের Title (৭০ অক্ষরের মধ্যে)",
+      "description": "গল্পের সংক্ষিপ্ত বিবরণ ও ৩-৫টি হ্যাশট্যাগ",
+      "tags": ["shorts", "golpo", "bengalistory", "viralstory", "storytime"]
     }}
     """
 
@@ -55,12 +58,13 @@ def generate_content_package(topic_hint: str = "interesting facts and smart tips
 
     data = json.loads(raw_text)
     if not isinstance(data.get("scenes"), list) or len(data["scenes"]) == 0:
-        fallback_body = data.get("slide_text") or data.get("narration") or ""
+        fallback_body = data.get("narration") or data.get("slide_text") or ""
         parts = [p.strip() for p in fallback_body.split("।") if p.strip()]
         if not parts:
             parts = [fallback_body]
+        labels = ["শুরু", "ঘটনার মোড়", "আসল চমক", "গল্পের শিক্ষা"]
         data["scenes"] = [
-            {"label": f"ধাপ {idx + 1}", "text": part}
+            {"label": labels[idx % len(labels)], "text": part}
             for idx, part in enumerate(parts[:4])
         ]
     return data
@@ -145,14 +149,10 @@ def wrap_lines(draw: ImageDraw.ImageDraw, text_str: str, font_obj, max_width: in
 def draw_character(draw: ImageDraw.ImageDraw, cx: int, cy: int, bob_y: int, blink: bool, accent_color: tuple):
     y0 = cy + bob_y
 
-    # Ground shadow
     draw.ellipse([cx - 110, cy + 150, cx + 110, cy + 185], fill=(5, 10, 22))
-
-    # Ears
     draw.ellipse([cx - 125, y0 - 135, cx - 55, y0 - 65], fill=accent_color, outline=(255, 255, 255), width=4)
     draw.ellipse([cx + 55, y0 - 135, cx + 125, y0 - 65], fill=accent_color, outline=(255, 255, 255), width=4)
 
-    # Torso
     draw.rounded_rectangle(
         [cx - 95, y0 + 45, cx + 95, y0 + 165],
         radius=42,
@@ -161,7 +161,6 @@ def draw_character(draw: ImageDraw.ImageDraw, cx: int, cy: int, bob_y: int, blin
         width=4,
     )
 
-    # Head
     draw.rounded_rectangle(
         [cx - 115, y0 - 115, cx + 115, y0 + 68],
         radius=56,
@@ -170,11 +169,9 @@ def draw_character(draw: ImageDraw.ImageDraw, cx: int, cy: int, bob_y: int, blin
         width=6,
     )
 
-    # Cheeks
     draw.ellipse([cx - 86, y0 - 4, cx - 50, y0 + 24], fill=(251, 113, 133))
     draw.ellipse([cx + 50, y0 - 4, cx + 86, y0 + 24], fill=(251, 113, 133))
 
-    # Eyes
     if blink:
         draw.line([(cx - 72, y0 - 25), (cx - 28, y0 - 25)], fill=(15, 23, 42), width=7)
         draw.line([(cx + 28, y0 - 25), (cx + 72, y0 - 25)], fill=(15, 23, 42), width=7)
@@ -184,7 +181,6 @@ def draw_character(draw: ImageDraw.ImageDraw, cx: int, cy: int, bob_y: int, blin
         draw.ellipse([cx - 60, y0 - 42, cx - 45, y0 - 27], fill=(255, 255, 255))
         draw.ellipse([cx + 38, y0 - 42, cx + 53, y0 - 27], fill=(255, 255, 255))
 
-    # Smile
     draw.arc([cx - 34, y0 + 8, cx + 34, y0 + 44], start=12, end=168, fill=(15, 23, 42), width=6)
 
 
@@ -216,7 +212,7 @@ def create_scene_frames(hook: str, scenes: list[dict], frames_dir: str, frames_p
 
     for s_idx, scene in enumerate(scenes):
         bg_col, card_col, accent_col, highlight_col = palette[s_idx % len(palette)]
-        label_txt = str(scene.get("label", f"ধাপ {s_idx + 1}"))
+        label_txt = str(scene.get("label", f"পর্ব {s_idx + 1}"))
         body_txt = str(scene.get("text", ""))
         body_lines = wrap_lines(dummy_draw, body_txt, scene_font, width - 180)[:6]
 
@@ -229,20 +225,17 @@ def create_scene_frames(hook: str, scenes: list[dict], frames_dir: str, frames_p
             img = Image.new("RGB", (width, height), color=bg_col)
             draw = ImageDraw.Draw(img)
 
-            # Top header bar + overall video progress bar
             draw.rectangle([0, 0, width, 190], fill=accent_col)
-            draw.text((65, 70), f"স্মার্ট শর্টস • দৃশ্য {s_idx + 1}/{total_scenes}", fill=(255, 255, 255), font=top_font)
+            draw.text((65, 70), f"গল্পের শর্টস • পর্ব {s_idx + 1}/{total_scenes}", fill=(255, 255, 255), font=top_font)
 
             draw.rectangle([0, 190, width, 208], fill=(15, 23, 42))
             draw.rectangle([0, 190, int(width * progress_ratio), 208], fill=highlight_col)
 
-            # Hook banner
             hy = 245
             for h_line in hook_lines:
                 draw.text((70, hy), h_line, fill=(226, 232, 240), font=hook_font)
                 hy += 72
 
-            # Main active scene card
             card_top = max(410, hy + 25)
             card_bottom = 1390
             draw.rounded_rectangle(
@@ -253,7 +246,6 @@ def create_scene_frames(hook: str, scenes: list[dict], frames_dir: str, frames_p
                 width=5,
             )
 
-            # Scene pill badge
             pill_w = min(width - 140, max(240, len(label_txt) * 34 + 60))
             draw.rounded_rectangle(
                 [90, card_top + 35, 90 + pill_w, card_top + 105],
@@ -262,13 +254,11 @@ def create_scene_frames(hook: str, scenes: list[dict], frames_dir: str, frames_p
             )
             draw.text((120, card_top + 44), label_txt, fill=(15, 23, 42), font=label_font)
 
-            # Scene main text
             sy = card_top + 145
             for line in body_lines:
                 draw.text((90, sy), line, fill=(255, 255, 255), font=scene_font)
                 sy += 92
 
-            # Animated character in lower section
             draw_character(
                 draw,
                 cx=width // 2,
@@ -278,10 +268,9 @@ def create_scene_frames(hook: str, scenes: list[dict], frames_dir: str, frames_p
                 accent_color=accent_col,
             )
 
-            # Footer
             draw.text(
                 (70, height - 95),
-                "আরও নতুন শর্টস দেখতে চ্যানেল সাবস্ক্রাইব করো!",
+                "আরও নতুন গল্প পেতে চ্যানেল সাবস্ক্রাইব করো!",
                 fill=(203, 213, 225),
                 font=footer_font,
             )
@@ -317,7 +306,6 @@ def render_video_with_ffmpeg(frames_dir: str, audio_path: str, output_mp4: str) 
     duration = get_audio_duration(audio_path)
     bg_music_path = "/tmp/ambient_bg.wav"
 
-    # Soft harmonic ambient bed
     bg_cmd = [
         "ffmpeg",
         "-y",
@@ -432,7 +420,7 @@ def send_email_notification(package: dict, video_id: str | None):
     )
 
     body_text = (
-        f"আজকের অটোমেটেড ভিডিও তৈরি হয়ে গেছে!\n\n"
+        f"আজকের অটোমেটেড গল্পের ভিডিও তৈরি হয়ে গেছে!\n\n"
         f"Title: {package.get('title', '')}\n"
         f"Hook: {package.get('hook', '')}\n"
         f"Status: Private (YouTube Studio থেকে দেখে পাবলিক করতে পারো)\n"
@@ -466,7 +454,7 @@ def main():
 
     frames_dir = "/tmp/anim_frames"
     create_scene_frames(
-        hook=package.get("hook", "স্মার্ট শর্টস"),
+        hook=package.get("hook", "ভাইরাল গল্প"),
         scenes=package.get("scenes", []),
         frames_dir=frames_dir,
         frames_per_scene=24,
