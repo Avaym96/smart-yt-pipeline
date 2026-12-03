@@ -130,10 +130,7 @@ def upload_to_youtube_if_configured(video_path: str, package: dict) -> str | Non
     from googleapiclient.http import MediaFileUpload
 
     creds_info = json.loads(token_json)
-    creds = Credentials.from_authorized_user_info(
-        creds_info,
-        scopes=["[https://www.googleapis.com/auth/youtube.upload](https://www.googleapis.com/auth/youtube.upload)"],
-    )
+    creds = Credentials.from_authorized_user_info(creds_info)
     if creds.expired and creds.refresh_token:
         creds.refresh(Request())
 
