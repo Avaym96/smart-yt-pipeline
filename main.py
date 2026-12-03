@@ -2,10 +2,16 @@ import json
 import os
 import smtplib
 import subprocess
+import urllib.request
 from email.mime.text import MIMEText
 from google import genai
 from gtts import gTTS
 from PIL import Image, ImageDraw, ImageFont
+
+
+NOTO_BN_BOLD_URL = "https://github.com/google/fonts/raw/main/ofl/notosansbengali/NotoSansBengali%5Bwdth%2Cwght%5D.ttf"
+NOTO_BN_REG_URL = "https://github.com/google/fonts/raw/main/ofl/notosansbengali/NotoSansBengali%5Bwdth%2Cwght%5D.ttf"
+LOCAL_BN_FONT = "/tmp/NotoSansBengali.ttf"
 
 
 def generate_content_package(topic_hint: str = "interesting facts and smart tips") -> dict:
@@ -50,20 +56,54 @@ def create_voiceover(text: str, output_mp3: str, lang: str = "bn") -> str:
     return output_mp3
 
 
-def load_font(size: int):
-    font_candidates = [
+def ensure_bengali_font() -> str | None:
+    system_paths = [
         "/usr/share/fonts/truetype/noto/NotoSansBengali-Bold.ttf",
         "/usr/share/fonts/truetype/noto/NotoSansBengali-Regular.ttf",
         "/usr/share/fonts/opentype/noto/NotoSansBengali-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansBengali[wdth,wght].ttf",
+    ]
+    for p in system_paths:
+        if os.path.exists(p) and os.path.getsize(p) > 10000:
+            return p
+
+    if os.path.exists(LOCAL_BN_FONT) and os.path.getsize(LOCAL_BN_FONT) > 10000:
+        return LOCAL_BN_FONT
+
+    try:
+        req = urllib.request.Request(
+            NOTO_BN_BOLD_URL,
+            headers={"User-Agent": "Mozilla/5.0"},
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = resp.read()
+            if len(data) > 10000:
+                with open(LOCAL_BN_FONT, "wb") as f:
+                    f.write(data)
+                return LOCAL_BN_FONT
+    except Exception as e:
+        print(f"Font download warning: {e}")
+
+    return None
+
+
+def load_font(size: int, bn_font_path: str | None):
+    if bn_font_path:
+        try:
+            return ImageFont.truetype(bn_font_path, size=size)
+        except Exception:
+            pass
+
+    for fallback in [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    ]
-    for path in font_candidates:
-        if os.path.exists(path):
+    ]:
+        if os.path.exists(fallback):
             try:
-                return ImageFont.truetype(path, size=size)
+                return ImageFont.truetype(fallback, size=size)
             except Exception:
                 continue
+
     return ImageFont.load_default()
 
 
@@ -72,25 +112,27 @@ def create_vertical_card(title: str, body_text: str, output_png: str) -> str:
     img = Image.new("RGB", (width, height), color=(15, 23, 42))
     draw = ImageDraw.Draw(img)
 
-    # Top header banner & accent bar
-    draw.rectangle([0, 0, width, 220], fill=(37, 99, 235))
-    draw.rectangle([0, 220, width, 232], fill=(250, 204, 21))
+    bn_font_path = ensure_bengali_font()
 
-    # Content card box
+    # Top header banner & accent line (properly padded so nothing clips)
+    draw.rectangle([0, 0, width, 240], fill=(37, 99, 235))
+    draw.rectangle([0, 240, width, 254], fill=(250, 204, 21))
+
+    # Main content card
     draw.rounded_rectangle(
-        [60, 300, width - 60, height - 220],
+        [60, 310, width - 60, height - 220],
         radius=36,
         fill=(30, 41, 59),
         outline=(71, 85, 105),
-        width=3,
+        width=4,
     )
 
-    badge_font = load_font(38)
-    title_font = load_font(62)
-    body_font = load_font(46)
-    footer_font = load_font(34)
+    badge_font = load_font(42, bn_font_path)
+    title_font = load_font(64, bn_font_path)
+    body_font = load_font(48, bn_font_path)
+    footer_font = load_font(38, bn_font_path)
 
-    draw.text((80, 85), "SMART SHORTS • TIPS & FACTS", fill=(255, 255, 255), font=badge_font)
+    draw.text((80, 105), "SMART SHORTS • TIPS & FACTS", fill=(255, 255, 255), font=badge_font)
 
     def wrap_lines(text_str: str, font_obj, max_width: int) -> list[str]:
         words = text_str.split()
@@ -117,18 +159,22 @@ def create_vertical_card(title: str, body_text: str, output_png: str) -> str:
     y = 370
     for line in header_lines:
         draw.text((100, y), line, fill=(250, 204, 21), font=title_font)
-        y += 82
+        y += 88
 
-    # Divider line
-    y += 20
-    draw.line([(100, y), (width - 100, y)], fill=(100, 116, 139), width=3)
-    y += 50
+    y += 24
+    draw.line([(100, y), (width - 100, y)], fill=(100, 116, 139), width=4)
+    y += 56
 
     for line in body_lines:
         draw.text((100, y), line, fill=(248, 250, 252), font=body_font)
-        y += 66
+        y += 72
 
-    draw.text((100, height - 130), "Follow for more daily smart tips!", fill=(148, 163, 184), font=footer_font)
+    draw.text(
+        (100, height - 135),
+        "প্রতিদিন নতুন টিপস ও তথ্য পেতে সাবস্ক্রাইব করো!",
+        fill=(148, 163, 184),
+        font=footer_font,
+    )
 
     img.save(output_png)
     return output_png
@@ -158,7 +204,6 @@ def render_video_with_ffmpeg(image_path: str, audio_path: str, output_mp4: str) 
     fps = 30
     total_frames = int(duration * fps) + fps
 
-    # Subtle slow zoom-in motion so it feels like a dynamic video rather than a frozen image
     vf_filter = (
         f"scale=1200:2134,"
         f"zoompan=z='min(zoom+0.0008,1.12)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={total_frames}:s=1080x1920:fps={fps},"
