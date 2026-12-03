@@ -118,7 +118,7 @@ def render_video_with_ffmpeg(image_path: str, audio_path: str, output_mp4: str) 
     return output_mp4
 
 
-def upload_to_youtube_if_configured(video_path: str, package: dict) -> str | None:
+def upload_to_youtube_if_configured(video_path: str, package: dict):
     token_json = os.environ.get("YOUTUBE_TOKEN_JSON")
     if not token_json:
         print("YOUTUBE_TOKEN_JSON সেট করা নেই—YouTube আপলোড স্কিপ করা হলো।")
@@ -158,7 +158,7 @@ def upload_to_youtube_if_configured(video_path: str, package: dict) -> str | Non
     return video_id
 
 
-def send_email_notification(package: dict, video_id: str | None):
+def send_email_notification(package: dict, video_id):
     smtp_email = os.environ.get("SMTP_EMAIL")
     app_password = os.environ.get("SMTP_APP_PASSWORD")
     notify_email = os.environ.get("NOTIFY_EMAIL") or smtp_email
@@ -167,7 +167,11 @@ def send_email_notification(package: dict, video_id: str | None):
         print("ইমেইল সিক্রেট সেট করা নেই—ইমেইল নোটিফিকেশন স্কিপ করা হলো।")
         return
 
-    yt_link = f"[https://studio.youtube.com/video/](https://studio.youtube.com/video/){video_id}/edit" if video_id else "YouTube আপলোড এখনো কনফিগার করা হয়নি।"
+    yt_link = (
+        f"[https://studio.youtube.com/video/](https://studio.youtube.com/video/){video_id}/edit"
+        if video_id
+        else "YouTube আপলোড এখনো কনফিগার করা হয়নি।"
+    )
 
     body_text = (
         f"আজকের অটোমেটেড ভিডিও তৈরি হয়ে গেছে!\n\n"
@@ -219,4 +223,5 @@ def main():
     print("পুরো স্মার্ট পাইপলাইন সফলভাবে চলেছে!")
 
 
-if __name__ ==
+if __name__ == "__main__":
+    main()
