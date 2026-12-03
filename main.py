@@ -30,6 +30,12 @@ def generate_content_package(topic_hint: str = "interesting facts and smart tips
       "hook": "প্রথম ২ সেকেন্ডের জোরালো হুক লাইন",
       "narration": "৩০-৪০ সেকেন্ডের সহজ ও স্পষ্ট ভয়েসওভার স্ক্রিপ্ট",
       "slide_text": "ভিডিওর স্ক্রিনে দেখানোর মতো সংক্ষিপ্ত মূল পয়েন্ট (সর্বোচ্চ ১৮০ অক্ষর)",
+      "scenes": [
+        {{"label": "ধাপ ১", "text": "প্রথম মূল পয়েন্ট বা হুক"}},
+        {{"label": "ধাপ ২", "text": "দ্বিতীয় মূল পয়েন্ট"}},
+        {{"label": "ধাপ ৩", "text": "তৃতীয় মূল পয়েন্ট"}},
+        {{"label": "উপসংহার", "text": "শেষের চমক বা করণীয়"}}
+      ],
       "title": "আকর্ষণীয় YouTube Title (৭০ অক্ষরের মধ্যে)",
       "description": "সংক্ষিপ্ত ডেসক্রিপশন ও ৩-৫টি হ্যাশট্যাগ",
       "tags": ["shorts", "facts", "automation", "tips"]
@@ -47,7 +53,17 @@ def generate_content_package(topic_hint: str = "interesting facts and smart tips
         if raw_text.startswith("json"):
             raw_text = raw_text[4:].strip()
 
-    return json.loads(raw_text)
+    data = json.loads(raw_text)
+    if not isinstance(data.get("scenes"), list) or len(data["scenes"]) == 0:
+        fallback_body = data.get("slide_text") or data.get("narration") or ""
+        parts = [p.strip() for p in fallback_body.split("।") if p.strip()]
+        if not parts:
+            parts = [fallback_body]
+        data["scenes"] = [
+            {"label": f"ধাপ {idx + 1}", "text": part}
+            for idx, part in enumerate(parts[:4])
+        ]
+    return data
 
 
 def create_voiceover(text: str, output_mp3: str, lang: str = "bn") -> str:
@@ -126,124 +142,154 @@ def wrap_lines(draw: ImageDraw.ImageDraw, text_str: str, font_obj, max_width: in
     return lines
 
 
-def draw_animated_character(draw: ImageDraw.ImageDraw, cx: int, cy: int, bob_y: int, blink: bool):
+def draw_character(draw: ImageDraw.ImageDraw, cx: int, cy: int, bob_y: int, blink: bool, accent_color: tuple):
     y0 = cy + bob_y
 
-    # Soft shadow under character
-    draw.ellipse([cx - 85, cy + 125, cx + 85, cy + 155], fill=(8, 15, 30))
+    # Ground shadow
+    draw.ellipse([cx - 110, cy + 150, cx + 110, cy + 185], fill=(5, 10, 22))
 
     # Ears
-    draw.ellipse([cx - 105, y0 - 115, cx - 45, y0 - 55], fill=(59, 130, 246), outline=(147, 197, 253), width=4)
-    draw.ellipse([cx + 45, y0 - 115, cx + 105, y0 - 55], fill=(59, 130, 246), outline=(147, 197, 253), width=4)
+    draw.ellipse([cx - 125, y0 - 135, cx - 55, y0 - 65], fill=accent_color, outline=(255, 255, 255), width=4)
+    draw.ellipse([cx + 55, y0 - 135, cx + 125, y0 - 65], fill=accent_color, outline=(255, 255, 255), width=4)
 
-    # Body / hoodie
+    # Torso
     draw.rounded_rectangle(
-        [cx - 80, y0 + 35, cx + 80, y0 + 135],
-        radius=35,
-        fill=(37, 99, 235),
-        outline=(191, 219, 254),
+        [cx - 95, y0 + 45, cx + 95, y0 + 165],
+        radius=42,
+        fill=accent_color,
+        outline=(226, 232, 240),
         width=4,
     )
 
     # Head
     draw.rounded_rectangle(
-        [cx - 95, y0 - 95, cx + 95, y0 + 55],
-        radius=48,
+        [cx - 115, y0 - 115, cx + 115, y0 + 68],
+        radius=56,
         fill=(248, 250, 252),
-        outline=(59, 130, 246),
-        width=5,
+        outline=accent_color,
+        width=6,
     )
 
-    # Rosy cheeks
-    draw.ellipse([cx - 72, y0 - 5, cx - 42, y0 + 18], fill=(251, 146, 160))
-    draw.ellipse([cx + 42, y0 - 5, cx + 72, y0 + 18], fill=(251, 146, 160))
+    # Cheeks
+    draw.ellipse([cx - 86, y0 - 4, cx - 50, y0 + 24], fill=(251, 113, 133))
+    draw.ellipse([cx + 50, y0 - 4, cx + 86, y0 + 24], fill=(251, 113, 133))
 
-    # Eyes (blinking or open)
+    # Eyes
     if blink:
-        draw.line([(cx - 58, y0 - 22), (cx - 24, y0 - 22)], fill=(15, 23, 42), width=6)
-        draw.line([(cx + 24, y0 - 22), (cx + 58, y0 - 22)], fill=(15, 23, 42), width=6)
+        draw.line([(cx - 72, y0 - 25), (cx - 28, y0 - 25)], fill=(15, 23, 42), width=7)
+        draw.line([(cx + 28, y0 - 25), (cx + 72, y0 - 25)], fill=(15, 23, 42), width=7)
     else:
-        draw.ellipse([cx - 56, y0 - 40, cx - 22, y0 - 4], fill=(15, 23, 42))
-        draw.ellipse([cx + 22, y0 - 40, cx + 56, y0 - 4], fill=(15, 23, 42))
-        # Eye shine
-        draw.ellipse([cx - 48, y0 - 36, cx - 36, y0 - 24], fill=(255, 255, 255))
-        draw.ellipse([cx + 30, y0 - 36, cx + 42, y0 - 24], fill=(255, 255, 255))
+        draw.ellipse([cx - 70, y0 - 48, cx - 28, y0 - 2], fill=(15, 23, 42))
+        draw.ellipse([cx + 28, y0 - 48, cx + 70, y0 - 2], fill=(15, 23, 42))
+        draw.ellipse([cx - 60, y0 - 42, cx - 45, y0 - 27], fill=(255, 255, 255))
+        draw.ellipse([cx + 38, y0 - 42, cx + 53, y0 - 27], fill=(255, 255, 255))
 
-    # Friendly smile
-    draw.arc([cx - 28, y0 + 4, cx + 28, y0 + 34], start=10, end=170, fill=(15, 23, 42), width=5)
+    # Smile
+    draw.arc([cx - 34, y0 + 8, cx + 34, y0 + 44], start=12, end=168, fill=(15, 23, 42), width=6)
 
 
-def create_animation_frames(title: str, body_text: str, frames_dir: str, num_frames: int = 48) -> list[str]:
+def create_scene_frames(hook: str, scenes: list[dict], frames_dir: str, frames_per_scene: int = 24) -> list[str]:
     os.makedirs(frames_dir, exist_ok=True)
     width, height = 1080, 1920
     bn_font_path = ensure_bengali_font()
 
-    badge_font = load_font(38, bn_font_path)
-    title_font = load_font(58, bn_font_path)
-    body_font = load_font(44, bn_font_path)
-    footer_font = load_font(36, bn_font_path)
+    top_font = load_font(40, bn_font_path)
+    hook_font = load_font(54, bn_font_path)
+    label_font = load_font(44, bn_font_path)
+    scene_font = load_font(64, bn_font_path)
+    footer_font = load_font(38, bn_font_path)
 
-    # Pre-wrap text once
+    palette = [
+        ((15, 23, 42), (30, 41, 59), (37, 99, 235), (250, 204, 21)),
+        ((20, 24, 48), (35, 42, 78), (124, 58, 237), (56, 189, 248)),
+        ((12, 33, 38), (22, 54, 62), (13, 148, 136), (250, 204, 21)),
+        ((38, 20, 36), (62, 32, 58), (219, 39, 119), (253, 224, 71)),
+    ]
+
     dummy_img = Image.new("RGB", (width, height))
     dummy_draw = ImageDraw.Draw(dummy_img)
-    max_text_width = width - 220
-    header_lines = wrap_lines(dummy_draw, title, title_font, max_text_width)
-    body_lines = wrap_lines(dummy_draw, body_text, body_font, max_text_width)
+    hook_lines = wrap_lines(dummy_draw, hook, hook_font, width - 140)[:2]
 
     frame_paths = []
-    for i in range(num_frames):
-        phase = (2 * math.pi * i) / num_frames
-        bob_y = int(14 * math.sin(phase))
-        pulse_w = int(260 + 80 * math.sin(phase))
-        blink = (i % 16) in (14, 15)
+    frame_idx = 0
+    total_scenes = len(scenes)
 
-        img = Image.new("RGB", (width, height), color=(15, 23, 42))
-        draw = ImageDraw.Draw(img)
+    for s_idx, scene in enumerate(scenes):
+        bg_col, card_col, accent_col, highlight_col = palette[s_idx % len(palette)]
+        label_txt = str(scene.get("label", f"ধাপ {s_idx + 1}"))
+        body_txt = str(scene.get("text", ""))
+        body_lines = wrap_lines(dummy_draw, body_txt, scene_font, width - 180)[:6]
 
-        # Top header bar + animated accent bar
-        draw.rectangle([0, 0, width, 210], fill=(37, 99, 235))
-        draw.rectangle([0, 210, width, 224], fill=(250, 204, 21))
-        draw.text((70, 82), "SMART SHORTS • LIVE TIPS", fill=(255, 255, 255), font=badge_font)
+        for f_i in range(frames_per_scene):
+            phase = (2 * math.pi * f_i) / frames_per_scene
+            bob_y = int(18 * math.sin(phase))
+            blink = (f_i % 12) in (10, 11)
+            progress_ratio = ((s_idx * frames_per_scene) + f_i + 1) / max(1, total_scenes * frames_per_scene)
 
-        # Main content card
-        draw.rounded_rectangle(
-            [55, 275, width - 55, 1435],
-            radius=36,
-            fill=(30, 41, 59),
-            outline=(71, 85, 105),
-            width=4,
-        )
+            img = Image.new("RGB", (width, height), color=bg_col)
+            draw = ImageDraw.Draw(img)
 
-        # Animated progress/accent strip inside card top
-        draw.rounded_rectangle([95, 310, 95 + pulse_w, 324], radius=7, fill=(56, 189, 248))
+            # Top header bar + overall video progress bar
+            draw.rectangle([0, 0, width, 190], fill=accent_col)
+            draw.text((65, 70), f"স্মার্ট শর্টস • দৃশ্য {s_idx + 1}/{total_scenes}", fill=(255, 255, 255), font=top_font)
 
-        y = 355
-        for line in header_lines[:4]:
-            draw.text((95, y), line, fill=(250, 204, 21), font=title_font)
-            y += 78
+            draw.rectangle([0, 190, width, 208], fill=(15, 23, 42))
+            draw.rectangle([0, 190, int(width * progress_ratio), 208], fill=highlight_col)
 
-        y += 18
-        draw.line([(95, y), (width - 95, y)], fill=(100, 116, 139), width=4)
-        y += 45
+            # Hook banner
+            hy = 245
+            for h_line in hook_lines:
+                draw.text((70, hy), h_line, fill=(226, 232, 240), font=hook_font)
+                hy += 72
 
-        for line in body_lines[:8]:
-            draw.text((95, y), line, fill=(248, 250, 252), font=body_font)
-            y += 66
+            # Main active scene card
+            card_top = max(410, hy + 25)
+            card_bottom = 1390
+            draw.rounded_rectangle(
+                [50, card_top, width - 50, card_bottom],
+                radius=40,
+                fill=card_col,
+                outline=highlight_col,
+                width=5,
+            )
 
-        # Animated character at bottom-center above footer
-        draw_animated_character(draw, cx=width // 2, cy=1610, bob_y=bob_y, blink=blink)
+            # Scene pill badge
+            pill_w = min(width - 140, max(240, len(label_txt) * 34 + 60))
+            draw.rounded_rectangle(
+                [90, card_top + 35, 90 + pill_w, card_top + 105],
+                radius=35,
+                fill=highlight_col,
+            )
+            draw.text((120, card_top + 44), label_txt, fill=(15, 23, 42), font=label_font)
 
-        # Footer text
-        draw.text(
-            (75, height - 105),
-            "প্রতিদিন নতুন টিপস ও তথ্য পেতে সাবস্ক্রাইব করো!",
-            fill=(148, 163, 184),
-            font=footer_font,
-        )
+            # Scene main text
+            sy = card_top + 145
+            for line in body_lines:
+                draw.text((90, sy), line, fill=(255, 255, 255), font=scene_font)
+                sy += 92
 
-        f_path = os.path.join(frames_dir, f"frame_{i:03d}.png")
-        img.save(f_path)
-        frame_paths.append(f_path)
+            # Animated character in lower section
+            draw_character(
+                draw,
+                cx=width // 2,
+                cy=1575,
+                bob_y=bob_y,
+                blink=blink,
+                accent_color=accent_col,
+            )
+
+            # Footer
+            draw.text(
+                (70, height - 95),
+                "আরও নতুন শর্টস দেখতে চ্যানেল সাবস্ক্রাইব করো!",
+                fill=(203, 213, 225),
+                font=footer_font,
+            )
+
+            out_p = os.path.join(frames_dir, f"frame_{frame_idx:04d}.png")
+            img.save(out_p)
+            frame_paths.append(out_p)
+            frame_idx += 1
 
     return frame_paths
 
@@ -271,7 +317,7 @@ def render_video_with_ffmpeg(frames_dir: str, audio_path: str, output_mp4: str) 
     duration = get_audio_duration(audio_path)
     bg_music_path = "/tmp/ambient_bg.wav"
 
-    # Generate a soft, gentle harmonic background bed (low volume so voiceover stays crystal clear)
+    # Soft harmonic ambient bed
     bg_cmd = [
         "ffmpeg",
         "-y",
@@ -291,14 +337,13 @@ def render_video_with_ffmpeg(frames_dir: str, audio_path: str, output_mp4: str) 
     ]
     subprocess.run(bg_cmd, check=True)
 
-    frame_pattern = os.path.join(frames_dir, "frame_%03d.png")
+    frame_pattern = os.path.join(frames_dir, "frame_%04d.png")
 
-    # Loop animated frames smoothly for the full voiceover duration + mix voice + soft bg sound
     cmd = [
         "ffmpeg",
         "-y",
         "-framerate",
-        "16",
+        "12",
         "-stream_loop",
         "-1",
         "-i",
@@ -420,11 +465,11 @@ def main():
     )
 
     frames_dir = "/tmp/anim_frames"
-    create_animation_frames(
-        title=package.get("hook", "Smart Shorts"),
-        body_text=package.get("slide_text", package.get("narration", "")),
+    create_scene_frames(
+        hook=package.get("hook", "স্মার্ট শর্টস"),
+        scenes=package.get("scenes", []),
         frames_dir=frames_dir,
-        num_frames=48,
+        frames_per_scene=24,
     )
 
     video_path = render_video_with_ffmpeg(
